@@ -24,16 +24,6 @@ services:
       mosquitto:
         condition: service_healthy
 
-  vision:
-    image: rad-pick-place:local
-    container_name: rad-vision
-    command: ["python", "src/vision_publisher_node.py"]
-    environment:
-      MQTT_HOST: mosquitto
-    depends_on:
-      mosquitto:
-        condition: service_healthy
-
   controller:
     image: rad-pick-place:local
     container_name: rad-controller
@@ -47,5 +37,19 @@ services:
         required: true
       gripper:
         condition: service_started
-      vision:
+
+  ros2:
+    build:
+      context: .
+      dockerfile: ros2.Dockerfile
+    image: rad-ros2:local
+    container_name: rad-ros2
+    environment:
+      MQTT_HOST: mosquitto
+    depends_on:
+      mosquitto:
+        condition: service_healthy
+      gripper:
+        condition: service_started
+      controller:
         condition: service_started
