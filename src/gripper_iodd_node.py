@@ -1,6 +1,7 @@
 
 import json
 import logging
+import os
 import threading
 from pathlib import Path
 
@@ -17,7 +18,7 @@ from gripper import SimulatedGripper
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 IODD_FILE = PROJECT_ROOT / "config" / "TwoGrip-TG200-IODD1.1.xml"
 
-BROKER_HOST = "127.0.0.1"
+BROKER_HOST = os.getenv("MQTT_HOST", "127.0.0.1")
 BROKER_PORT = 1883
 
 TOPIC_COMMAND = "rad/gripper/command"

@@ -8,7 +8,7 @@ import time
 import paho.mqtt.client as mqtt
 
 
-BROKER_HOST = "127.0.0.1"
+BROKER_HOST = os.getenv("MQTT_HOST", "127.0.0.1")
 BROKER_PORT = 1883
 
 VISION_TOPIC = "rad/vision/detections"

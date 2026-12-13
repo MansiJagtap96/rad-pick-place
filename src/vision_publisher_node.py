@@ -1,6 +1,7 @@
 import json
 import logging
 import math
+import os
 import time
 from datetime import datetime, timezone
 
@@ -8,7 +9,7 @@ import paho.mqtt.client as mqtt
 
 
 # MQTT configuration
-MQTT_HOST = "localhost"
+MQTT_HOST = os.getenv("MQTT_HOST", "localhost")
 MQTT_PORT = 1883
 MQTT_TOPIC = "rad/vision/detections"
 
