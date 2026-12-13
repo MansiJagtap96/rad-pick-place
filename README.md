@@ -1,38 +1,68 @@
 # Robotics Application Developer (RAD) – Pick and Place Prototype
 
-A Python-based prototype of a robotic pick-and-place application. It demonstrates dynamic IODD parsing, MQTT-based gripper communication, simulated vision detections, and pick-and-place control with missed-grasp recovery.
+A Python-based robotic pick-and-place simulation prototype demonstrating dynamic IODD parsing, MQTT-based gripper communication, simulated vision detections, and pick-and-place control with missed-grasp recovery.
 
-> **Implementation status:** This repository contains a working Python/MQTT simulation prototype. It is not yet a complete ROS 2 application, Dockerized deployment, or UR5e robot simulation.
+**Implementation status:** The Python/MQTT prototype is Dockerized and has been tested using Docker Compose. It is not a complete ROS 2 application and does not include UR5e simulation or actual robot motion.
 
 ## 1. Project Overview
 
-The prototype is divided into three main components:
+The application consists of three main components and an MQTT message broker.
 
-1. **IODD parser and gripper MQTT bridge**
-   - Loads the TwoGrip TG200 IODD XML file at startup.
-   - Reads process-data mappings from the IODD instead of relying on hardcoded bit offsets.
-   - Simulates gripper open and close operations.
-   - Exposes gripper commands, status, and parameter access over MQTT.
+### IODD Parser and Gripper MQTT Bridge
+- Loads and validates the TwoGrip TG200 IODD XML file.
+- Resolves process-data mappings dynamically from the IODD.
+- Simulates gripper open and close operations.
+- Exposes gripper commands, status, events, and parameter access over MQTT.
+- Supports gripping-force configuration and read-only cycle-counter access.
 
-2. **Vision publisher**
-   - Publishes simulated object detections over MQTT.
-   - Includes object positions, confidence values, and validity information.
-   - Applies an example camera-to-base coordinate transformation.
-   - Rejects low-confidence and out-of-workspace detections.
+### Vision Publisher
+- Publishes simulated object detections over MQTT.
+- Includes object positions, confidence values, and validity information.
+- Applies an example camera-to-base coordinate transformation.
+- Rejects low-confidence and out-of-workspace detections.
 
-3. **Pick-and-place controller**
-   - Selects a valid detection.
-   - Coordinates gripper operations through MQTT.
-   - Simulates the pick-and-place sequence.
-   - Checks whether an object was successfully grasped.
-   - Reopens and retries after a missed grasp.
+### Pick-and-Place Controller
+- Selects valid object detections.
+- Coordinates gripper operations through MQTT.
+- Executes a simulated pick-and-place sequence.
+- Verifies successful grasping before lifting.
+- Detects missed grasps, reopens the gripper, and retries.
 
-## 2. Repository Structure
+## 2. Architecture
+
+The prototype uses MQTT for communication between independent Python processes.
+
+```text
+             Simulated Vision
+                    |
+                    | MQTT detections
+                    v
+             Pick-and-Place
+               Controller
+                    |
+                    | MQTT commands
+                    v
+             Eclipse Mosquitto
+                MQTT Broker
+                    |
+                    v
+           Gripper MQTT Bridge
+                    |
+                    v
+             Simulated Gripper
+
+       All components run in Docker containers.
+```
+
+## 3. Repository Structure
 
 ```text
 rad-pick-place/
 ├── config/
 │   └── TwoGrip-TG200-IODD1.1.xml
+├── docker/
+│   └── mosquitto/
+│       └── mosquitto.conf
 ├── docs/
 ├── src/
 │   ├── iodd_parser.py
@@ -42,11 +72,14 @@ rad-pick-place/
 │   └── pick_place_node.py
 ├── tests/
 │   └── test_gripper.py
-├── .gitignore
-└── README.md
+├── Dockerfile
+├── compose.yaml
+├── requirements.txt
+├── README.md
+└── .gitignore
 ```
 
-## 3. Technologies Used
+## 4. Technologies Used
 
 - Python 3
 - MQTT
@@ -54,9 +87,11 @@ rad-pick-place/
 - Paho MQTT Python client
 - XML parsing with ElementTree
 - pytest
+- Docker
+- Docker Compose
 - Ubuntu / WSL2
 
-## 4. IODD and Gripper Interface
+## 5. IODD and Gripper Interface
 
 The gripper bridge loads:
 
@@ -64,16 +99,14 @@ The gripper bridge loads:
 
 The parser reads process-data definitions and parameter information from the IODD.
 
-### Process Data
-
-**ProcessDataOut – commands**
+### ProcessDataOut – Commands
 
 | Signal | Description |
 |---|---|
 | CmdClose | Close gripper |
 | CmdOpen | Open gripper |
 
-**ProcessDataIn – status**
+### ProcessDataIn – Status
 
 | Signal | Description |
 |---|---|
@@ -81,7 +114,7 @@ The parser reads process-data definitions and parameter information from the IOD
 | GripperOpen | Gripper is open |
 | GripperClosed | Gripper is closed |
 
-Bit positions and subindices are resolved from the IODD.
+Bit positions and subindices are resolved from the IODD rather than being manually duplicated in the application.
 
 ### Acyclic Parameters
 
@@ -92,9 +125,9 @@ Bit positions and subindices are resolved from the IODD.
 
 The gripper bridge checks parameter access permissions and rejects attempts to write to read-only parameters.
 
-## 5. MQTT Interface
+## 6. MQTT Interface
 
-The local Mosquitto broker is used for communication.
+The application uses Eclipse Mosquitto as its MQTT broker.
 
 | Topic | Purpose |
 |---|---|
@@ -107,9 +140,67 @@ The local Mosquitto broker is used for communication.
 | `rad/gripper/event` | Gripper events |
 | `rad/vision/detections` | Simulated vision detections |
 
-## 6. Setup
+The MQTT broker hostname is configurable through the `MQTT_HOST` environment variable. Docker Compose uses the Mosquitto service name for container-to-container communication.
 
-The following instructions describe the tested local Python/MQTT prototype.
+## 7. Run with Docker Compose
+
+### Prerequisites
+
+- Docker Engine or Docker Desktop
+- Docker Compose
+- For Windows users: WSL2 with Docker Desktop WSL integration enabled
+
+### Build and start the application
+
+Clone the repository:
+
+```bash
+git clone https://github.com/MansiJagtap96/rad-pick-place.git
+cd rad-pick-place
+```
+
+Build the application image and start the containers:
+
+```bash
+docker compose up --build -d
+```
+
+Check container status:
+
+```bash
+docker compose ps
+```
+
+The application starts four services:
+
+- Mosquitto MQTT broker
+- Gripper MQTT bridge
+- Vision publisher
+- Pick-and-place controller
+
+### View logs
+
+View all service logs:
+
+```bash
+docker compose logs -f
+```
+
+View individual services:
+
+```bash
+docker compose logs -f controller
+docker compose logs -f gripper
+docker compose logs -f vision
+```
+
+### Stop the application
+
+```bash
+docker compose down
+```
+
+## 8. Running Locally Without Docker
 
 ### Prerequisites
 
@@ -118,7 +209,7 @@ The following instructions describe the tested local Python/MQTT prototype.
 - pip and venv
 - Eclipse Mosquitto MQTT broker
 
-Install the required system packages:
+Install system packages:
 
 ```bash
 sudo apt update
@@ -134,134 +225,142 @@ sudo service mosquitto start
 Create and activate a virtual environment:
 
 ```bash
-cd ~/rad-pick-place
 python3 -m venv .venv
 source .venv/bin/activate
 ```
 
-Install Python dependencies:
+Install dependencies:
 
 ```bash
-pip install paho-mqtt pytest
+pip install -r requirements.txt
+pip install pytest
 ```
-
-## 7. Running the Prototype
 
 Run each component in a separate terminal.
 
-Make sure the Mosquitto broker is running first.
-
-### Terminal 1 – Gripper MQTT Bridge
+**Terminal 1 – Gripper MQTT Bridge**
 
 ```bash
-cd ~/rad-pick-place
-source .venv/bin/activate
 python src/gripper_iodd_node.py
 ```
 
-### Terminal 2 – Vision Publisher
+**Terminal 2 – Vision Publisher**
 
 ```bash
-cd ~/rad-pick-place
-source .venv/bin/activate
 python src/vision_publisher_node.py
 ```
 
-### Terminal 3 – Pick-and-Place Controller
+**Terminal 3 – Pick-and-Place Controller**
 
 ```bash
-cd ~/rad-pick-place
-source .venv/bin/activate
 python src/pick_place_node.py
 ```
 
-The controller waits for a valid vision detection and then runs the simulated pick-and-place sequence.
+Stop a running component using `Ctrl+C`.
 
-Stop a running component with `Ctrl+C`.
+## 9. Testing
 
-## 8. Testing
+### Automated unit tests
 
-Run the automated gripper tests:
+Run:
 
 ```bash
-cd ~/rad-pick-place
-source .venv/bin/activate
 python -m pytest -v
 ```
 
-The gripper tests cover initial status, successful grasp, missed grasp, opening, and gripping-force configuration.
+The current test suite contains five gripper tests:
 
-### Missed-Grasp Recovery Test
+- Initial gripper status
+- Successful grasp
+- Missed grasp
+- Opening the gripper
+- Gripping-force configuration
 
-To simulate a missed grasp on the first attempt:
+**Latest verified result:** 5 tests passed.
+
+### Dockerized pick-and-place test
+
+The normal pick-and-place workflow was tested using Docker Compose.
+
+The controller:
+1. Receives simulated vision detections.
+2. Selects a valid object.
+3. Executes the simulated approach and grasp sequence.
+4. Verifies the gripper event.
+5. Lifts and places the object.
+6. Opens the gripper and returns to the home position.
+
+### Missed-grasp recovery test
+
+The controller supports a test mode that forces the first grasp attempt to fail.
+
+Run:
 
 ```bash
-RAD_SIMULATE_MISSED_GRASP_ONCE=1 python src/pick_place_node.py
+RAD_SIMULATE_MISSED_GRASP_ONCE=1 docker compose up -d --force-recreate controller
 ```
 
-The expected behavior is:
+Inspect the controller logs:
 
-1. The first grasp attempt is unsuccessful.
-2. The controller detects the missed grasp.
-3. It does not proceed with an empty lift.
+```bash
+docker compose logs --tail=100 controller
+```
+
+Expected behavior:
+
+1. The first grasp attempt fails.
+2. The controller receives a `missed_grasp` event.
+3. The controller prevents an empty lift.
 4. It commands the gripper to reopen.
 5. It retries the grasp.
-6. After a successful retry, it continues to the place operation.
+6. The second attempt succeeds.
+7. The controller completes the simulated place operation.
 
-This test exercises the controller's recovery logic using the simulated gripper.
+**Latest verified result:** The normal pick-and-place workflow and missed-grasp recovery workflow both completed successfully in Docker.
 
-### Inspect Vision Messages
+## 10. Current Implementation and Limitations
 
-In another terminal:
+### Implemented
 
-```bash
-mosquitto_sub -h localhost -t rad/vision/detections
-```
-
-This displays the simulated detection messages published by the vision component.
-
-## 9. Current Implementation and Limitations
-
-### Implemented and tested
-
-- Dynamic IODD XML parsing.
+- Dynamic IODD XML parsing and validation.
 - Gripper process-data mapping from IODD definitions.
 - Simulated gripper open and close operations.
-- MQTT communication between the prototype components.
-- Read/write access handling for the configured gripper parameters.
+- MQTT communication between application components.
+- Read/write access handling for configured gripper parameters.
 - Simulated vision detections.
 - Confidence and workspace filtering.
 - Example camera-to-base coordinate transformation.
 - Pick-and-place controller sequence.
 - Grip verification and missed-grasp retry logic.
-- Automated gripper unit tests.
+- Docker image and Docker Compose deployment.
+- Five automated Python unit tests.
 
 ### Not yet implemented
 
-- ROS 2 node integration using `rclpy`.
+- Native ROS 2 node integration using `rclpy`.
 - ROS 2 TF2 broadcasting and transformations.
 - UR5e simulation and actual robot motion.
-- MoveIt 2 or another robot motion-planning integration.
-- Dockerfile and Docker Compose deployment.
-- One-command container startup.
+- MoveIt 2 motion planning and execution.
 - Integration with physical gripper hardware and a real IO-Link master.
-- Calibration of the example vision transformation against a real camera and robot.
+- Real camera calibration and robot coordinate validation.
+- Full ROS 2 integration and end-to-end robot simulation tests.
 
-**Important:** Robot movements in the current controller are simulated through program logs and timing delays. They do not command a physical or simulated UR5e robot.
+**Important:** Robot movements in the current controller are simulated through program logs and timing delays. They do not command a physical robot or a simulated UR5e.
 
 The camera-to-base transformation and workspace boundaries are example simulation values, not verified robot calibration data.
 
-## 10. Possible Future Improvements
+Docker Compose currently runs the Python/MQTT prototype; it does not run ROS 2 or UR5e.
+
+## 11. Future Improvements
 
 - Convert the Python components into ROS 2 packages and nodes.
 - Integrate ROS 2 TF2 for coordinate transformations.
 - Connect the controller to a UR5e simulation.
-- Add motion planning and collision checking.
-- Containerize the application and MQTT broker.
+- Add MoveIt 2 motion planning and collision checking.
 - Add integration tests for MQTT communication and failure handling.
 - Integrate a real vision system and IO-Link hardware.
 
-## 11. Author
+## 12. Author
 
 **Mansi Jagtap**
 
